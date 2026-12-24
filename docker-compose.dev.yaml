@@ -1,0 +1,68 @@
+name: 9on9
+services:
+  postgres:
+    image: postgres:18
+    volumes: ["postgres:/var/lib/postgresql"]
+    container_name: 9on9-postgres
+    environment:
+      POSTGRES_DB: 9ON9
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports: ["127.0.0.1:5434:5432"]
+  redis:
+    volumes: ["redis:/data"]
+    environment:
+      REDIS_ARGS: --requirepass ${REDIS_PASSWORD}
+    image: redis/redis-stack-server:7.4.0-v8
+    container_name: 9on9-redis
+    ports: ["127.0.0.1:6380:6379"]
+  mongo:
+    image: mongo:8
+    volumes: ["mongo:/data/db", "mongo-config:/data/configdb"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
+    command: --wiredTigerCacheSizeGB 0.25
+    container_name: 9on9-mongo
+    ports: ["127.0.0.1:27018:27017"]
+  pgadmin:
+    image: dpage/pgadmin4:9
+    volumes: ["pgadmin:/var/lib/pgadmin"]
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD}
+    container_name: 9on9-pgadmin
+    ports: ["127.0.0.1:8888:80"]
+  nestjs-app:
+    depends_on: [postgres, redis, mongo]
+    build:
+      context: .
+      target: nestjs-app-dev
+      args:
+        PORT: ${PORT}
+        METRICS_PORT: ${METRICS_PORT}
+    container_name: 9on9-api
+    image: 9on9-api-dev
+    env_file: .env
+    environment:
+      DATABASE_URL: ${DOCKER_DATABASE_URL}
+    ports: ["127.0.0.1:9002:${PORT}", "127.0.0.1:8081:${METRICS_PORT}"]
+    volumes:
+      - ./src:/nestjs-app/src
+      - /nestjs-app/src/generated
+      - ./prisma:/nestjs-app/prisma
+    command: sh -c "npx prisma generate && npm run start:dev"
+volumes:
+  postgres:
+    name: 9on9-postgres
+  redis:
+    name: 9on9-redis
+  mongo:
+    name: 9on9-mongo
+  mongo-config:
+    name: 9on9-mongo-config
+  pgadmin:
+    name: 9on9-pgadmin
+networks:
+  default:
+    name: 9on9-local
